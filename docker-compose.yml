@@ -1,0 +1,69 @@
+
+services:
+  books-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: booksdb
+      POSTGRES_USER: ${BOOKS_DB_USER}
+      POSTGRES_PASSWORD: ${BOOKS_DB_PASSWORD}
+    volumes:
+      - books-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      retries: 10
+
+  loans-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: loansdb
+      POSTGRES_USER: ${LOANS_DB_USER}
+      POSTGRES_PASSWORD: ${LOANS_DB_PASSWORD}
+    volumes:
+      - loans-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      retries: 10
+
+  book-service:
+    build: ./book-service
+    ports:
+      - "8081:8081"
+    environment:
+      DB_URL: jdbc:postgresql://books-db:5432/booksdb
+      DB_USER: ${BOOKS_DB_USER}
+      DB_PASSWORD: ${BOOKS_DB_PASSWORD}
+    depends_on:
+      books-db:
+        condition: service_healthy
+
+  loan-service:
+    build: ./loan-service
+    ports:
+      - "8082:8082"
+    environment:
+      DB_URL: jdbc:postgresql://loans-db:5432/loansdb
+      DB_USER: ${LOANS_DB_USER}
+      DB_PASSWORD: ${LOANS_DB_PASSWORD}
+      BOOK_SERVICE_URL: http://book-service:8081
+    depends_on:
+      loans-db:
+        condition: service_healthy
+      book-service:
+        condition: service_started
+
+  api-gateway:
+    build: ./api-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      BOOK_SERVICE_URL: http://book-service:8081
+      LOAN_SERVICE_URL: http://loan-service:8082
+    depends_on:
+      - book-service
+      - loan-service
+
+volumes:
+  books-data:
+  loans-data:

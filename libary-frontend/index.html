@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bibliothèque</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500;6..72,700&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #eef1f4;
+    --card: #fbfcfd;
+    --ink: #14213d;
+    --muted: #5d6b82;
+    --line: #c9d3e0;
+    --stamp: #2b4c9b;
+    --ok: #1f7a4d;
+    --warn: #b3261e;
+    --serif: "Newsreader", Georgia, "Times New Roman", serif;
+    --sans: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink);
+    font-family: var(--sans); font-size: 16px; line-height: 1.5;
+  }
+  header { max-width: 1100px; margin: 0 auto; padding: 40px 24px 8px; }
+  h1 { font-family: var(--serif); font-size: clamp(2.2rem, 5vw, 3.4rem); margin: 0; letter-spacing: -0.02em; }
+  header p { margin: 6px 0 0; color: var(--muted); max-width: 60ch; }
+  main {
+    max-width: 1100px; margin: 0 auto; padding: 24px;
+    display: grid; grid-template-columns: 1.15fr 1fr; gap: 32px; align-items: start;
+  }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  h2 { font-family: var(--serif); font-size: 1.6rem; margin: 0 0 14px; }
+  section { min-width: 0; }
+
+  .who {
+    display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+    background: var(--card); border: 1px solid var(--line); border-radius: 6px;
+    padding: 12px 14px; margin-bottom: 18px;
+  }
+  .who label { font-weight: 600; }
+  input {
+    font: inherit; padding: 8px 10px; border: 1px solid var(--line);
+    border-radius: 4px; background: #fff; color: var(--ink); min-width: 0;
+  }
+  input:focus-visible, button:focus-visible { outline: 3px solid var(--stamp); outline-offset: 2px; }
+
+  button {
+    font: inherit; font-weight: 600; cursor: pointer; padding: 8px 14px;
+    border-radius: 4px; border: 1px solid var(--stamp); background: var(--stamp); color: #fff;
+  }
+  button.ghost { background: transparent; color: var(--stamp); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+
+  /* fiches de catalogue */
+  .shelf { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  .book {
+    background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--stamp);
+    border-radius: 4px; padding: 12px 14px;
+    display: grid; grid-template-columns: 1fr auto; gap: 4px 14px; align-items: center;
+  }
+  .book h3 { font-family: var(--serif); font-size: 1.2rem; margin: 0; }
+  .book .author { color: var(--muted); font-size: .95rem; }
+  .copies { font-weight: 600; font-size: .9rem; margin-top: 2px; }
+  .copies.in { color: var(--ok); }
+  .copies.out { color: var(--warn); }
+  .book .actions { grid-row: 1 / span 3; grid-column: 2; display: flex; gap: 8px; }
+
+  form.add {
+    display: grid; grid-template-columns: 1fr 1fr 90px auto; gap: 8px; margin-top: 18px;
+    padding-top: 18px; border-top: 1px dashed var(--line);
+  }
+  @media (max-width: 560px) { form.add { grid-template-columns: 1fr 1fr; } }
+
+  .loan {
+    background: var(--card); border: 1px solid var(--line); border-radius: 4px;
+    padding: 12px 14px; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center;
+  }
+  .loan strong { font-family: var(--serif); font-size: 1.1rem; }
+  .loan small { color: var(--muted); display: block; }
+  .stamp {
+    display: inline-block; font-weight: 600; font-size: .8rem; padding: 2px 8px;
+    border: 2px solid currentColor; border-radius: 4px; transform: rotate(-3deg);
+  }
+  .stamp.open { color: var(--stamp); }
+  .stamp.done { color: var(--ok); }
+
+  .empty { color: var(--muted); padding: 14px; border: 1px dashed var(--line); border-radius: 4px; }
+
+  #toast {
+    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+    max-width: min(90vw, 480px); padding: 12px 18px; border-radius: 6px;
+    background: var(--ink); color: #fff; font-weight: 500; display: none; z-index: 10;
+  }
+  #toast.error { background: var(--warn); }
+  #toast.show { display: block; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Bibliothèque</h1>
+  <p>Consultez le catalogue, empruntez un livre et rendez-le. Toutes les données passent par l’API Gateway.</p>
+</header>
+
+<main>
+  <section aria-labelledby="t-books">
+    <h2 id="t-books">Catalogue</h2>
+    <div class="who">
+      <label for="borrower">Nom de l’emprunteur</label>
+      <input id="borrower" placeholder="Ex. Sara" autocomplete="name">
+    </div>
+    <ul class="shelf" id="books"></ul>
+
+    <form class="add" id="addForm">
+      <input id="title" placeholder="Titre" required aria-label="Titre">
+      <input id="author" placeholder="Auteur" required aria-label="Auteur">
+      <input id="stock" type="number" min="0" value="1" required aria-label="Nombre d’exemplaires">
+      <button type="submit">Ajouter</button>
+    </form>
+  </section>
+
+  <section aria-labelledby="t-loans">
+    <h2 id="t-loans">Emprunts</h2>
+    <ul class="shelf" id="loans"></ul>
+  </section>
+</main>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+  // Toutes les requêtes passent par la Gateway
+  const API = "http://localhost:8080";
+
+  const $ = (id) => document.getElementById(id);
+  let books = [];
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  let toastTimer;
+  function toast(msg, isError = false) {
+    const t = $("toast");
+    t.textContent = msg;
+    t.className = "show" + (isError ? " error" : "");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (t.className = ""), 4000);
+  }
+
+  async function api(path, options = {}) {
+    let res;
+    try {
+      res = await fetch(API + path, {
+        headers: { "Content-Type": "application/json" },
+        ...options,
+      });
+    } catch (e) {
+      throw new Error("Impossible de joindre la Gateway (http://localhost:8080). Vérifiez qu’elle est lancée.");
+    }
+    if (!res.ok) {
+      let msg = "Erreur " + res.status;
+      try { const body = await res.json(); if (body.message) msg = body.message; } catch (_) {}
+      throw new Error(msg);
+    }
+    if (res.status === 204) return null;
+    return res.json();
+  }
+
+  async function loadBooks() {
+    books = await api("/books");
+    const ul = $("books");
+    if (!books.length) {
+      ul.innerHTML = '<li class="empty">Le catalogue est vide. Ajoutez un premier livre ci-dessous.</li>';
+      return;
+    }
+    ul.innerHTML = books.map((b) => `
+      <li class="book">
+        <h3>${esc(b.title)}</h3>
+        <span class="author">${esc(b.author)}</span>
+        <span class="copies ${b.stock > 0 ? "in" : "out"}">
+          ${b.stock > 0 ? b.stock + " exemplaire" + (b.stock > 1 ? "s" : "") + " disponible" + (b.stock > 1 ? "s" : "") : "Aucun exemplaire disponible"}
+        </span>
+        <div class="actions">
+          <button data-borrow="${b.id}" ${b.stock <= 0 ? "disabled" : ""}>Emprunter</button>
+          <button class="ghost" data-delete="${b.id}" aria-label="Supprimer ${esc(b.title)}">Supprimer</button>
+        </div>
+      </li>`).join("");
+  }
+
+  async function loadLoans() {
+    const loans = await api("/loans");
+    const ul = $("loans");
+    if (!loans.length) {
+      ul.innerHTML = '<li class="empty">Aucun emprunt pour le moment. Choisissez un livre dans le catalogue.</li>';
+      return;
+    }
+    const titleOf = (id) => (books.find((b) => b.id === id) || {}).title || "Livre n°" + id;
+    ul.innerHTML = loans.slice().reverse().map((l) => `
+      <li class="loan">
+        <div>
+          <strong>${esc(titleOf(l.bookId))}</strong>
+          <small>Emprunté par ${esc(l.borrowerName)} le ${esc(l.loanDate)}</small>
+          ${l.returnDate ? `<small>Rendu le ${esc(l.returnDate)}</small>` : ""}
+        </div>
+        <div>
+          ${l.status === "EN_COURS"
+            ? `<span class="stamp open">En cours</span> <button class="ghost" data-return="${l.id}">Rendre</button>`
+            : `<span class="stamp done">Rendu</span>`}
+        </div>
+      </li>`).join("");
+  }
+
+  async function refresh() {
+    try {
+      await loadBooks();
+      await loadLoans();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
+  document.addEventListener("click", async (ev) => {
+    const btn = ev.target.closest("button");
+    if (!btn) return;
+    try {
+      if (btn.dataset.borrow) {
+        const name = $("borrower").value.trim();
+        if (!name) { toast("Saisissez le nom de l’emprunteur avant d’emprunter.", true); $("borrower").focus(); return; }
+        await api("/loans", { method: "POST", body: JSON.stringify({ bookId: Number(btn.dataset.borrow), borrowerName: name }) });
+        toast("Livre emprunté.");
+      } else if (btn.dataset.return) {
+        await api("/loans/" + btn.dataset.return + "/return", { method: "PUT" });
+        toast("Livre rendu.");
+      } else if (btn.dataset.delete) {
+        await api("/books/" + btn.dataset.delete, { method: "DELETE" });
+        toast("Livre supprimé.");
+      } else return;
+      await refresh();
+    } catch (e) {
+      toast(e.message, true);
+      refresh();
+    }
+  });
+
+  $("addForm").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    try {
+      await api("/books", {
+        method: "POST",
+        body: JSON.stringify({ title: $("title").value.trim(), author: $("author").value.trim(), stock: Number($("stock").value) }),
+      });
+      $("addForm").reset();
+      $("stock").value = 1;
+      toast("Livre ajouté au catalogue.");
+      await refresh();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  });
+
+  refresh();
+</script>
+</body>
+</html>

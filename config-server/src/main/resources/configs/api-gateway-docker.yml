@@ -1,3 +1,42 @@
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: http://keycloak:8080/realms/library/protocol/openid-connect/certs
+  cloud:
+    gateway:
+      routes:
+        - id: book-service
+          uri: lb://book-service
+          predicates:
+            - Path=/books/**
+        - id: loan-service
+          uri: lb://loan-service
+          predicates:
+            - Path=/loans/**
+        - id: notification-service
+          uri: http://notification-service:8083
+          predicates:
+            - Path=/notifications/**
+        - id: book-service-docs
+          uri: lb://book-service
+          predicates:
+            - Path=/book-service/v3/api-docs
+          filters:
+            - SetPath=/v3/api-docs
+        - id: loan-service-docs
+          uri: lb://loan-service
+          predicates:
+            - Path=/loan-service/v3/api-docs
+          filters:
+            - SetPath=/v3/api-docs
+        - id: notification-service-docs
+          uri: http://notification-service:8083
+          predicates:
+            - Path=/notification-service/v3/api-docs
+          filters:
+            - SetPath=/openapi.json
 eureka:
   client:
     service-url:

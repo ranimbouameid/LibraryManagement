@@ -4,6 +4,8 @@ module.exports = {
   info: { title: "notification-service", version: "1.0.0",
           description: "Notifications créées à partir des événements RabbitMQ (stockées dans MongoDB)" },
   servers: [{ url: "/" }],
+  components: { securitySchemes: { "bearer-jwt": { type: "http", scheme: "bearer", bearerFormat: "JWT" } } },
+  security: [{ "bearer-jwt": [] }],
   paths: {
     "/notifications": {
       get: {

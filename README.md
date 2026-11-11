@@ -9,6 +9,8 @@
 | notification-service | **Node.js + MongoDB** | 8083 | Consomme les événements RabbitMQ, stocke les notifications |
 | api-gateway | Spring Cloud Gateway | 8080 | Point d'entrée unique + Swagger centralisé |
 | RabbitMQ | | 5672 / 15672 | Broker de messages |
+| Keycloak | Keycloak 26 | 8180 | Authentification et rôles (realm `library`, JWT) |
+| frontend | nginx | 3000 | Application cliente (en Docker) |
 
 ## Communication
 **Synchrone (OpenFeign)** : loan-service -> book-service
@@ -45,3 +47,18 @@ Puis un terminal par service, dans cet ordre :
 - Eureka : http://localhost:8761
 - RabbitMQ (login guest/guest en local) : http://localhost:15672
 - Notifications via la gateway : http://localhost:8080/notifications
+
+## Sécurité (Keycloak)
+- Realm `library`, importé automatiquement depuis `keycloak/realm-library.json`.
+- Rôles : **ADMIN** (ajouter / modifier / supprimer des livres) et **USER** (consulter, emprunter, rendre).
+- Comptes de test : `admin` / `admin123` (ADMIN + USER), `sara` / `sara123` (USER).
+- Console Keycloak : http://localhost:8180 (admin / admin).
+- La gateway valide le token JWT (OAuth2 Resource Server) : 401 sans token, 403 si le rôle est insuffisant.
+- Le frontend se connecte via la page de login Keycloak (code d'autorisation + PKCE).
+
+### Lancer Keycloak seul (mode local)
+    docker run -d --name keycloak -p 8180:8080 -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin -v "${PWD}/keycloak:/opt/keycloak/data/import" quay.io/keycloak/keycloak:26.0 start-dev --import-realm
+
+### Frontend en mode local
+Le frontend doit être servi en HTTP (pas en double-clic) : Live Server (port 5500) ou
+    npx serve library-frontend -l 3000

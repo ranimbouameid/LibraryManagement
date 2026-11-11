@@ -45,6 +45,24 @@ services:
     volumes:
       - mongo-data:/data/db
 
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    command: start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+    ports:
+      - "8180:8080"
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+
+  frontend:
+    image: nginx:alpine
+    ports:
+      - "3000:80"
+    volumes:
+      - ./library-frontend:/usr/share/nginx/html:ro
+
   config-server:
     build: ./config-server
     ports:
@@ -109,6 +127,7 @@ services:
       - config-server
       - eureka-server
       - notification-service
+      - keycloak
 
 volumes:
   mongo-data:

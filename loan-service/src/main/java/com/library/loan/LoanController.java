@@ -25,15 +25,21 @@ public class LoanController {
         return service.findAll();
     }
 
+    @GetMapping("/{id}/details")
+    @Operation(summary = "Détails d'un emprunt avec les infos du livre (appel Feign vers book-service)")
+    public LoanDetails details(@PathVariable Long id) {
+        return service.details(id);
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "Emprunter un livre (404 livre inconnu, 409 stock épuisé)")
+    @Operation(summary = "Emprunter un livre (404 livre inconnu, 409 stock épuisé). Publie un événement RabbitMQ")
     public Loan borrow(@Valid @RequestBody LoanRequest request) {
         return service.borrow(request);
     }
 
     @PutMapping("/{id}/return")
-    @Operation(summary = "Rendre un livre (404 emprunt inconnu, 409 déjà rendu)")
+    @Operation(summary = "Rendre un livre (404 emprunt inconnu, 409 déjà rendu). Publie un événement RabbitMQ")
     public Loan giveBack(@PathVariable Long id) {
         return service.giveBack(id);
     }

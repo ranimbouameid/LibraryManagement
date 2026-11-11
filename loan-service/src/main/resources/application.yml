@@ -1,15 +1,5 @@
-server:
-  port: 8082
 spring:
   application:
     name: loan-service
-  datasource:
-    url: ${DB_URL:jdbc:h2:mem:loansdb}
-    username: ${DB_USER:sa}
-    password: ${DB_PASSWORD:}
-  jpa:
-    hibernate:
-      ddl-auto: update
-
-book-service:
-  url: ${BOOK_SERVICE_URL:http://localhost:8081}
+  config:
+    import: "configserver:${CONFIG_SERVER_URL:http://localhost:8888}"

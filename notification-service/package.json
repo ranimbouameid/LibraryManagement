@@ -1,0 +1,13 @@
+{
+  "name": "notification-service",
+  "version": "1.0.0",
+  "description": "Consomme les événements RabbitMQ et les stocke dans MongoDB",
+  "main": "index.js",
+  "scripts": { "start": "node index.js" },
+  "dependencies": {
+    "amqplib": "^0.10.4",
+    "express": "^4.19.2",
+    "mongoose": "^8.4.0",
+    "swagger-ui-express": "^5.0.1"
+  }
+}

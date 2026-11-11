@@ -3,7 +3,8 @@ package com.library.loan;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.*;
 
-@FeignClient(name = "book-service", url = "${book-service.url}")
+// Plus d'URL en dur : "book-service" est résolu via Eureka
+@FeignClient(name = "book-service")
 public interface BookClient {
 
     @GetMapping("/books/{id}")

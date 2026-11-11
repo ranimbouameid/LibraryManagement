@@ -4,6 +4,7 @@ import feign.FeignException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -12,30 +13,34 @@ public class LoanService {
 
     private final LoanRepository repository;
     private final BookClient bookClient;
+    private final EventPublisher publisher;
 
-    public LoanService(LoanRepository repository, BookClient bookClient) {
+    public LoanService(LoanRepository repository, BookClient bookClient, EventPublisher publisher) {
         this.repository = repository;
         this.bookClient = bookClient;
+        this.publisher = publisher;
     }
 
     public List<Loan> findAll() {
         return repository.findAll();
     }
 
+    /** Scénario synchrone n°3 : détails d'un emprunt + infos du livre (appel Feign). */
+    public LoanDetails details(Long id) {
+        Loan loan = repository.findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Emprunt introuvable avec l'id " + id));
+        return new LoanDetails(loan, fetchBook(loan.getBookId()));
+    }
+
     public Loan borrow(LoanRequest request) {
-        BookDto book;
-        try {
-            book = bookClient.getBook(request.bookId());
-        } catch (FeignException.NotFound e) {
-            throw new ApiException(HttpStatus.NOT_FOUND, "Livre introuvable avec l'id " + request.bookId());
-        } catch (FeignException e) {
-            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "book-service indisponible");
-        }
+        // Scénario synchrone n°1 : vérifier le livre
+        BookDto book = fetchBook(request.bookId());
 
         if (book.stock() <= 0) {
             throw new ApiException(HttpStatus.CONFLICT, "Stock épuisé pour « " + book.title() + " »");
         }
 
+        // Scénario synchrone n°2 : décrémenter le stock
         updateStock(request.bookId(), -1);
 
         Loan loan = new Loan();
@@ -43,7 +48,14 @@ public class LoanService {
         loan.setBorrowerName(request.borrowerName());
         loan.setLoanDate(LocalDate.now());
         loan.setStatus(LoanStatus.EN_COURS);
-        return repository.save(loan);
+        loan = repository.save(loan);
+
+        // Communication asynchrone : événements RabbitMQ
+        publisher.publish(EventPublisher.LOAN_CREATED, event("loan.created", loan, book.title()));
+        if (book.stock() - 1 == 0) {
+            publisher.publish(EventPublisher.BOOK_OUT_OF_STOCK, event("book.out-of-stock", loan, book.title()));
+        }
+        return loan;
     }
 
     public Loan giveBack(Long id) {
@@ -52,21 +64,40 @@ public class LoanService {
         if (loan.getStatus() == LoanStatus.RENDU) {
             throw new ApiException(HttpStatus.CONFLICT, "Ce livre a déjà été rendu");
         }
-        updateStock(loan.getBookId(), +1);
+        BookDto book = updateStock(loan.getBookId(), +1);
         loan.setStatus(LoanStatus.RENDU);
         loan.setReturnDate(LocalDate.now());
-        return repository.save(loan);
+        loan = repository.save(loan);
+
+        String title = book != null ? book.title() : "Livre n°" + loan.getBookId();
+        publisher.publish(EventPublisher.LOAN_RETURNED, event("loan.returned", loan, title));
+        return loan;
     }
 
-    private void updateStock(Long bookId, int delta) {
+    private LoanEvent event(String type, Loan loan, String bookTitle) {
+        return new LoanEvent(type, loan.getId(), loan.getBookId(), bookTitle,
+                loan.getBorrowerName(), Instant.now().toString());
+    }
+
+    private BookDto fetchBook(Long bookId) {
         try {
-            bookClient.changeStock(bookId, delta);
+            return bookClient.getBook(bookId);
+        } catch (FeignException.NotFound e) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "Livre introuvable avec l'id " + bookId);
+        } catch (FeignException e) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "book-service indisponible : " + e.getMessage());
+        }
+    }
+
+    private BookDto updateStock(Long bookId, int delta) {
+        try {
+            return bookClient.changeStock(bookId, delta);
         } catch (FeignException.Conflict e) {
             throw new ApiException(HttpStatus.CONFLICT, "Stock insuffisant");
         } catch (FeignException.NotFound e) {
             throw new ApiException(HttpStatus.NOT_FOUND, "Livre introuvable avec l'id " + bookId);
         } catch (FeignException e) {
-            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "book-service indisponible");
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "book-service indisponible : " + e.getMessage());
         }
     }
 }

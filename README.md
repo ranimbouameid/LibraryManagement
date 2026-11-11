@@ -1,29 +1,47 @@
-# Library – Architecture Microservices (Spring Boot)
+# Library – Architecture Microservices
 
-Gateway (8080) → book-service (8081) + loan-service (8082, appelle book-service via OpenFeign).
+| Composant | Techno | Port | Rôle |
+|---|---|---|---|
+| config-server | Spring Cloud Config | 8888 | Configuration centralisée (`config-server/src/main/resources/configs`) |
+| eureka-server | Spring Cloud Eureka | 8761 | Découverte de services |
+| book-service | Spring Boot | 8081 | Catalogue et stock |
+| loan-service | Spring Boot | 8082 | Emprunts ; appelle book-service (Feign) et publie des événements (RabbitMQ) |
+| notification-service | **Node.js + MongoDB** | 8083 | Consomme les événements RabbitMQ, stocke les notifications |
+| api-gateway | Spring Cloud Gateway | 8080 | Point d'entrée unique + Swagger centralisé |
+| RabbitMQ | | 5672 / 15672 | Broker de messages |
 
-## Lancement local (sans Docker, base H2 en mémoire)
-Dans 3 terminaux :
-    cd book-service && mvn spring-boot:run
-    cd loan-service && mvn spring-boot:run
-    cd api-gateway  && mvn spring-boot:run
+## Communication
+**Synchrone (OpenFeign)** : loan-service -> book-service
+1. vérifier le livre (`GET /books/{id}`) à l'emprunt
+2. modifier le stock (`PUT /books/{id}/stock`) à l'emprunt et au retour
+3. détails d'un emprunt (`GET /loans/{id}/details`)
 
-## Lancement avec Docker (PostgreSQL, une base par service)
+**Asynchrone (RabbitMQ, exchange topic `library.events`)** : loan-service -> notification-service
+1. `loan.created` : emprunt créé
+2. `loan.returned` : livre rendu
+3. `book.out-of-stock` : dernier exemplaire emprunté
+
+## Lancement local
+Prérequis : Java 17, Maven, Node.js 18+, Docker (pour RabbitMQ et MongoDB).
+
+    docker run -d --name rabbitmq -p 5672:5672 -p 15672:15672 rabbitmq:3-management
+    docker run -d --name mongo -p 27017:27017 mongo:7
+
+Puis un terminal par service, dans cet ordre :
+
+    1. cd config-server && mvn spring-boot:run
+    2. cd eureka-server && mvn spring-boot:run
+    3. cd book-service  && mvn spring-boot:run
+    4. cd loan-service  && mvn spring-boot:run
+    5. cd notification-service && npm install && npm start
+    6. cd api-gateway   && mvn spring-boot:run
+
+## Lancement Docker (tout dockerisé)
     docker compose up --build
 
-## Swagger UI
-- http://localhost:8081/swagger-ui.html (book-service)
-- http://localhost:8082/swagger-ui.html (loan-service)
-
-## Scénario de test (via la gateway)
-    curl -X POST localhost:8080/books -H "Content-Type: application/json" -d '{"title":"Clean Code","author":"R. Martin","stock":2}'
-    curl -X POST localhost:8080/loans -H "Content-Type: application/json" -d '{"bookId":1,"borrowerName":"Sara"}'
-    curl localhost:8080/books/1          # stock = 1
-    curl -X PUT localhost:8080/loans/1/return
-    curl localhost:8080/books/1          # stock = 2
-    # Erreurs : livre inexistant -> 404 ; stock 0 -> 409
-    curl -X POST localhost:8080/loans -H "Content-Type: application/json" -d '{"bookId":99,"borrowerName":"Sara"}'
-
-## Tests
-    cd book-service && mvn test
-    cd loan-service && mvn test
+## Adresses
+- Frontend : `library-frontend/index.html`
+- Swagger centralisé : http://localhost:8080/swagger-ui.html
+- Eureka : http://localhost:8761
+- RabbitMQ (login guest/guest en local) : http://localhost:15672
+- Notifications via la gateway : http://localhost:8080/notifications

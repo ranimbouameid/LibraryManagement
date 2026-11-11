@@ -1,15 +1,14 @@
-
 services:
   books-db:
     image: postgres:16-alpine
     environment:
       POSTGRES_DB: booksdb
-      POSTGRES_USER: ${BOOKS_DB_USER}
-      POSTGRES_PASSWORD: ${BOOKS_DB_PASSWORD}
+      POSTGRES_USER: library
+      POSTGRES_PASSWORD: library
     volumes:
       - books-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      test: ["CMD-SHELL", "pg_isready -U library -d booksdb"]
       interval: 5s
       retries: 10
 
@@ -17,53 +16,101 @@ services:
     image: postgres:16-alpine
     environment:
       POSTGRES_DB: loansdb
-      POSTGRES_USER: ${LOANS_DB_USER}
-      POSTGRES_PASSWORD: ${LOANS_DB_PASSWORD}
+      POSTGRES_USER: library
+      POSTGRES_PASSWORD: library
     volumes:
       - loans-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      test: ["CMD-SHELL", "pg_isready -U library -d loansdb"]
       interval: 5s
       retries: 10
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    environment:
+      RABBITMQ_DEFAULT_USER: library
+      RABBITMQ_DEFAULT_PASS: library
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      retries: 10
+
+  mongo:
+    image: mongo:7
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+
+  config-server:
+    build: ./config-server
+    ports:
+      - "8888:8888"
+
+  eureka-server:
+    build: ./eureka-server
+    ports:
+      - "8761:8761"
 
   book-service:
     build: ./book-service
     ports:
       - "8081:8081"
-    environment:
-      DB_URL: jdbc:postgresql://books-db:5432/booksdb
-      DB_USER: ${BOOKS_DB_USER}
-      DB_PASSWORD: ${BOOKS_DB_PASSWORD}
+    environment: &app-env
+      SPRING_PROFILES_ACTIVE: docker
+      CONFIG_SERVER_URL: http://config-server:8888
+    restart: on-failure
     depends_on:
       books-db:
         condition: service_healthy
+      config-server:
+        condition: service_started
+      eureka-server:
+        condition: service_started
 
   loan-service:
     build: ./loan-service
     ports:
       - "8082:8082"
-    environment:
-      DB_URL: jdbc:postgresql://loans-db:5432/loansdb
-      DB_USER: ${LOANS_DB_USER}
-      DB_PASSWORD: ${LOANS_DB_PASSWORD}
-      BOOK_SERVICE_URL: http://book-service:8081
+    environment: *app-env
+    restart: on-failure
     depends_on:
       loans-db:
         condition: service_healthy
-      book-service:
+      rabbitmq:
+        condition: service_healthy
+      config-server:
         condition: service_started
+      eureka-server:
+        condition: service_started
+
+  notification-service:
+    build: ./notification-service
+    ports:
+      - "8083:8083"
+    environment:
+      MONGO_URL: mongodb://mongo:27017/notificationsdb
+      RABBIT_URL: amqp://library:library@rabbitmq:5672
+    restart: on-failure
+    depends_on:
+      - rabbitmq
+      - mongo
 
   api-gateway:
     build: ./api-gateway
     ports:
       - "8080:8080"
-    environment:
-      BOOK_SERVICE_URL: http://book-service:8081
-      LOAN_SERVICE_URL: http://loan-service:8082
+    environment: *app-env
+    restart: on-failure
     depends_on:
-      - book-service
-      - loan-service
+      - config-server
+      - eureka-server
+      - notification-service
 
 volumes:
+  mongo-data:
   books-data:
   loans-data:

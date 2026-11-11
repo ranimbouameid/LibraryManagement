@@ -88,6 +88,11 @@
   .stamp.open { color: var(--stamp); }
   .stamp.done { color: var(--ok); }
 
+  .notif { background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--ok);
+           border-radius: 4px; padding: 10px 14px; }
+  .notif.out { border-left-color: var(--warn); }
+  .notif small { display: block; color: var(--muted); }
+
   .empty { color: var(--muted); padding: 14px; border: 1px dashed var(--line); border-radius: 4px; }
 
   #toast {
@@ -125,6 +130,9 @@
   <section aria-labelledby="t-loans">
     <h2 id="t-loans">Emprunts</h2>
     <ul class="shelf" id="loans"></ul>
+
+    <h2 id="t-notifs" style="margin-top:28px">Notifications</h2>
+    <ul class="shelf" id="notifs"></ul>
   </section>
 </main>
 
@@ -213,6 +221,24 @@
       </li>`).join("");
   }
 
+  async function loadNotifications() {
+    const ul = $("notifs");
+    try {
+      const list = await api("/notifications");
+      if (!list.length) {
+        ul.innerHTML = '<li class="empty">Aucune notification pour le moment.</li>';
+        return;
+      }
+      ul.innerHTML = list.slice(0, 8).map((n) => `
+        <li class="notif ${n.type === "book.out-of-stock" ? "out" : ""}">
+          ${esc(n.message)}
+          <small>${esc(n.type)} · ${new Date(n.createdAt).toLocaleTimeString("fr-FR")}</small>
+        </li>`).join("");
+    } catch (e) {
+      ul.innerHTML = '<li class="empty">Service de notifications indisponible.</li>';
+    }
+  }
+
   async function refresh() {
     try {
       await loadBooks();
@@ -220,6 +246,9 @@
     } catch (e) {
       toast(e.message, true);
     }
+    await loadNotifications();
+    // les événements RabbitMQ sont asynchrones : on relit un peu plus tard
+    setTimeout(loadNotifications, 1200);
   }
 
   document.addEventListener("click", async (ev) => {

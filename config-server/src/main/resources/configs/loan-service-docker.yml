@@ -1,0 +1,9 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://loans-db:5432/loansdb
+    username: library
+    password: library
+eureka:
+  client:
+    service-url:
+      defaultZone: http://eureka-server:8761/eureka

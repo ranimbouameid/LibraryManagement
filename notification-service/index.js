@@ -85,12 +85,31 @@ async function startConsumer() {
 // ---------- API REST ----------
 const app = express();
 
+// X-User-Name / X-User-Admin sont ajoutés par la gateway à partir du token JWT
+function identity(req) {
+  const user = req.get("X-User-Name");
+  const admin = req.get("X-User-Admin") === "true";
+  return { user, restricted: !!user && !admin };   // sans en-tête (appel direct) : pas de restriction
+}
+
+function escapeRegex(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 app.get("/notifications", async (req, res) => {
-  const list = await Notification.find().sort({ createdAt: -1 }).limit(50);
+  const { user, restricted } = identity(req);
+  // ADMIN : toutes les notifications ; utilisateur : uniquement les siennes
+  const filter = restricted
+    ? { "payload.borrowerName": new RegExp("^" + escapeRegex(user) + "$", "i") }
+    : {};
+  const list = await Notification.find(filter).sort({ createdAt: -1 }).limit(50);
   res.json(list);
 });
 
 app.delete("/notifications", async (req, res) => {
+  if (identity(req).restricted) {
+    return res.status(403).json({ message: "Réservé aux administrateurs" });
+  }
   await Notification.deleteMany({});
   res.status(204).end();
 });

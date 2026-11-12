@@ -118,7 +118,7 @@
   <section aria-labelledby="t-books">
     <h2 id="t-books">Catalogue</h2>
     <div class="who">
-      <label for="borrower">Nom de l’emprunteur</label>
+      <label for="borrower">Emprunteur (votre compte)</label>
       <input id="borrower" placeholder="Ex. Sara" autocomplete="name">
     </div>
     <ul class="shelf" id="books"></ul>
@@ -314,7 +314,10 @@
   // ---------- Interface selon l'utilisateur connecté ----------
   $("who-am-i").textContent = username + " (" + roles.filter((r) => r === "ADMIN" || r === "USER").join(", ") + ")";
   $("logout").addEventListener("click", () => keycloak.logout({ redirectUri: window.location.origin + window.location.pathname }));
-  $("borrower").value = username.charAt(0).toUpperCase() + username.slice(1);
+  $("borrower").value = username;
+  $("borrower").readOnly = true;
+  $("t-loans").textContent = isAdmin ? "Tous les emprunts" : "Mes emprunts";
+  $("t-notifs").textContent = isAdmin ? "Toutes les notifications" : "Mes notifications";
   if (!isAdmin) $("addForm").style.display = "none";
 
   refresh();

@@ -3,6 +3,11 @@ spring:
     url: jdbc:postgresql://loans-db:5432/loansdb
     username: library
     password: library
+  rabbitmq:
+    host: rabbitmq
+    port: 5672
+    username: library
+    password: library
 eureka:
   client:
     service-url:
